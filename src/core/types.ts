@@ -14,6 +14,8 @@ export interface Task {
   completed?: string
   /** trailing text that was not understood, preserved verbatim */
   extra?: string
+  /** short notes kept as indented lines under the task; lines separated by \n */
+  description?: string
 }
 
 import type { Kind } from './para'
@@ -71,6 +73,7 @@ export interface TaskInput {
   due?: string
   priority?: Priority
   repeat?: string
+  description?: string
 }
 
 export interface TaskHandle {
@@ -171,6 +174,8 @@ export interface CockpitApi {
   on(event: 'day-changed', cb: (today: string) => void): () => void
   /** the back end asks the window to save everything before it closes */
   on(event: 'flush-request', cb: () => void): () => void
+  /** the app menu's Close Tab (Cmd+W) */
+  on(event: 'close-tab', cb: () => void): () => void
 }
 
 export const API_CHANNELS = [

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, shell } from 'electron'
 import { createReadStream } from 'fs'
 import { stat } from 'fs/promises'
 import { extname, join } from 'path'
@@ -275,6 +275,26 @@ app.whenReady().then(async () => {
     },
     emitChanged: () => send('vault-changed', [])
   })
+  // Cmd+W closes the note tab in front, not the whole window; Shift+Cmd+W closes the window.
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      {
+        label: 'File',
+        submenu: [
+          {
+            label: 'Close Tab',
+            accelerator: 'CmdOrCtrl+W',
+            click: (_item, win) => (win as BrowserWindow | undefined)?.webContents.send('close-tab')
+          },
+          { role: 'close', accelerator: 'Shift+CmdOrCtrl+W' }
+        ]
+      },
+      { role: 'editMenu' },
+      { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+      { role: 'windowMenu' }
+    ])
+  )
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

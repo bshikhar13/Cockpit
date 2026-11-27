@@ -94,7 +94,7 @@ export function Sidebar({
             if (!window.confirm(`Move "${node.name}" to the Trash?`)) return
             void attempt(async () => {
               await api.notes.remove(node.rel)
-              if (currentRel === node.rel) nav.navigate({ screen: 'today' })
+              nav.closeNote(node.rel)
             })
           }
         }
@@ -116,7 +116,7 @@ export function Sidebar({
           run: () =>
             void attempt(async () => {
               const moved = archived ? await api.para.unarchive(node.rel) : await api.para.archive(node.rel)
-              if (currentRel?.startsWith(node.rel + '/')) nav.openNote(`${moved}/${node.name}.md`)
+              nav.retarget(node.rel, moved)
             })
         }
       ]
@@ -135,7 +135,7 @@ export function Sidebar({
             e.preventDefault()
             void attempt(async () => {
               const moved = await api.notes.move(rel, folderRel)
-              if (currentRel === rel) nav.openNote(moved)
+              nav.retarget(rel, moved)
             })
           }
         }
@@ -365,10 +365,8 @@ export function Sidebar({
           onSubmit={async (name) => {
             const moved = await api.notes.rename(dialog.rel, name)
             const oldFolder = classify(dialog.rel).isHomeNote ? classify(dialog.rel).container : null
-            if (currentRel === dialog.rel) nav.openNote(moved)
-            else if (oldFolder && currentRel?.startsWith(oldFolder + '/')) {
-              nav.openNote(classify(moved).container + currentRel.slice(oldFolder.length))
-            }
+            if (oldFolder) nav.retarget(oldFolder, classify(moved).container!)
+            else nav.retarget(dialog.rel, moved)
           }}
         />
       )}

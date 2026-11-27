@@ -87,7 +87,7 @@ export function NotePage({ rel }: { rel: string }): JSX.Element {
                         disabled={dest.rel === info.container}
                         onClick={() => {
                           setMoving(false)
-                          void attempt(async () => nav.openNote(await api.notes.move(rel, dest.rel)))
+                          void attempt(async () => nav.retarget(rel, await api.notes.move(rel, dest.rel)))
                         }}
                       >
                         {dest.name}
@@ -104,7 +104,7 @@ export function NotePage({ rel }: { rel: string }): JSX.Element {
             onClick={() =>
               void attempt(async () => {
                 const moved = archived ? await api.para.unarchive(info.container!) : await api.para.archive(info.container!)
-                nav.openNote(`${moved}/${info.name}.md`)
+                nav.retarget(info.container!, moved)
               })
             }
           >
@@ -117,7 +117,7 @@ export function NotePage({ rel }: { rel: string }): JSX.Element {
               if (!window.confirm(`Move "${info.name}" to the Trash?`)) return
               void attempt(async () => {
                 await api.notes.remove(rel)
-                nav.navigate({ screen: 'today' })
+                nav.closeNote(rel)
               })
             }}
           >
@@ -209,7 +209,12 @@ export function NotePage({ rel }: { rel: string }): JSX.Element {
           initial={info.name}
           submitLabel="Rename"
           onClose={() => setRenaming(false)}
-          onSubmit={async (name) => nav.openNote(await api.notes.rename(rel, name))}
+          onSubmit={async (name) => {
+            const moved = await api.notes.rename(rel, name)
+            // renaming a project's or area's home note renames its folder too
+            if (isHome) nav.retarget(info.container!, classify(moved).container!)
+            else nav.retarget(rel, moved)
+          }}
         />
       )}
       {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}

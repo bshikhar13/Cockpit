@@ -679,3 +679,116 @@ button.link:hover { text-decoration: underline; background: none; }
 }
 .focus-mode:hover .focus-exit { opacity: 0.8; }
 .focus-exit:hover { background: none; color: var(--text-soft); }
+
+/* task descriptions */
+.task-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-soft);
+  margin-top: 2px;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.task-description-input {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  outline: none;
+}
+.task-description-input:focus { border-color: var(--accent); }
+
+/* ---------- Tasks screen: tasks first, everything else quiet ---------- */
+.task-panel {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(20, 40, 45, 0.05);
+  overflow: hidden;
+}
+.task-panel .task-row { border-radius: 0; padding: 10px 14px; gap: 11px; border-top: 1px solid #eceeed; }
+.task-panel .task-row:first-child { border-top: none; }
+.task-panel .task-row:hover { background: #f6f8f7; }
+.task-panel .task-title { font-size: 15px; color: var(--text); }
+.task-panel .task-row input[type='checkbox'] { width: 16px; height: 16px; margin-top: 2px; }
+.task-panel .task-meta { margin-top: 3px; }
+.group { margin-bottom: 22px; }
+.group h3 {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  margin: 0 0 7px 2px;
+}
+.group h3 small { font-family: var(--font); letter-spacing: 0; text-transform: none; font-size: 11.5px; }
+.group h3:hover { color: var(--text); }
+.task-add-open {
+  display: block;
+  margin: 4px 0 0 2px;
+  padding: 3px 6px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  border: none;
+  background: none;
+}
+.task-add-open:hover { color: var(--accent); background: none; }
+.task-add-form.compact { margin-top: 6px; }
+.task-add-form.compact input { background: var(--bg-raised); }
+.task-empty { padding: 14px 2px; }
+.quiet-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.quiet-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint); margin-right: 8px; }
+.quiet-groups button { font-size: 12.5px; color: var(--text-soft); padding: 2px 8px; }
+
+/* ---------- tabs ---------- */
+.tab-bar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 38px;
+  padding: 6px 12px 0;
+  background: #e9edec;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-app-region: drag;
+}
+.tab-bar::-webkit-scrollbar { display: none; }
+.tab {
+  -webkit-app-region: no-drag;
+  flex: 0 1 190px;
+  min-width: 96px;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 12px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  font-size: 12.5px;
+  color: var(--text-soft);
+  cursor: default;
+  position: relative;
+  top: 1px;
+}
+.tab:hover { background: rgba(255, 255, 255, 0.5); color: var(--text); }
+.tab.active { background: var(--bg); border-color: var(--border); color: var(--text); }
+.tab.active::before { content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 2px; border-radius: 6px 6px 0 0; background: var(--amber); }
+.tab-today .tab-title, .tab-tasks .tab-title, .tab-habits .tab-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+.tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close { flex: none; width: 18px; height: 18px; padding: 0; line-height: 16px; font-size: 14px; color: var(--text-faint); border-radius: 4px; visibility: hidden; }
+.tab:hover .tab-close, .tab.active .tab-close { visibility: visible; }
+.tab-close:hover { background: var(--bg-hover); color: var(--text); }
+.focus-mode .tab-bar { display: none !important; }

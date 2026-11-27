@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dateFromDiaryPath } from '../../core/diary'
 import { api } from './api'
 import { NavContext, type Nav, type Route } from './nav'
+import { TabBar } from './shell/TabBar'
+import { closeTab, closeWhere, initialTabs, moveFocus, openTab, restoreTabs, retarget, type Tabs } from './tabs'
 import { HabitsScreen } from './screens/HabitsScreen'
 import { NotePage } from './screens/NotePage'
 import { TasksScreen } from './screens/TasksScreen'
@@ -15,7 +17,10 @@ import { useVault } from './useVault'
 
 export function App(): JSX.Element | null {
   const { data: state, reload } = useVault(() => api.app.state())
-  const [route, setRoute] = useState<Route>({ screen: 'today' })
+  const [tabState, setTabs] = useState<Tabs>(initialTabs)
+  const route = tabState.tabs[tabState.active]
+  const navigate = useCallback((r: Route) => setTabs((s) => openTab(s, r)), [])
+  const [restoredFor, setRestoredFor] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [focus, setFocusState] = useState(false)
   const setFocus = useCallback((on: boolean) => {
@@ -34,8 +39,48 @@ export function App(): JSX.Element | null {
   const openNote = useCallback((rel: string) => {
     const date = dateFromDiaryPath(rel)
     noteOpened(rel)
-    setRoute(date ? { screen: 'today', date } : { screen: 'note', rel })
+    setTabs((s) => openTab(s, date ? { screen: 'today', date } : { screen: 'note', rel }))
   }, [])
+
+  // The open tabs come back next launch, for this notes folder. Not for an encrypted folder: the
+  // saved list would leave note names readable in the app's own data. Nothing is saved until the
+  // saved list has been read back, so the starting Today tab can never overwrite it.
+  const vaultKey = state?.vaultUsable ? `${state.vaultPath}|${state.encrypted}` : null
+  const restoring = useRef<string | null>(null)
+  useEffect(() => {
+    if (!vaultKey || !state || restoring.current === vaultKey) return
+    restoring.current = vaultKey
+    const path = state.vaultPath ?? ''
+    if (state.encrypted) {
+      localStorage.removeItem('tabs')
+      setTabs(initialTabs())
+      setRestoredFor(vaultKey)
+      return
+    }
+    let saved: string | null = null
+    try {
+      const all = JSON.parse(localStorage.getItem('tabs') ?? '{}') as Record<string, unknown>
+      saved = all[path] ? JSON.stringify(all[path]) : null
+    } catch {
+      saved = null
+    }
+    void api.notes.all().then(
+      (notes) => setTabs(restoreTabs(saved, new Set(notes.map((n) => n.rel)))),
+      () => setTabs(initialTabs())
+    ).finally(() => setRestoredFor(vaultKey))
+  }, [vaultKey, state])
+  useEffect(() => {
+    if (!state?.vaultUsable || state.encrypted || restoredFor !== vaultKey) return
+    try {
+      const all = JSON.parse(localStorage.getItem('tabs') ?? '{}') as Record<string, unknown>
+      all[state.vaultPath ?? ''] = tabState
+      localStorage.setItem('tabs', JSON.stringify(all))
+    } catch {
+      // remembering tabs is a convenience; nothing breaks without it
+    }
+  }, [tabState, state?.vaultUsable, state?.encrypted, state?.vaultPath, restoredFor, vaultKey])
+
+  useEffect(() => api.on('close-tab', () => setTabs((s) => closeTab(s, s.active))), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -46,7 +91,16 @@ export function App(): JSX.Element | null {
         e.preventDefault()
         setFocus(false)
         setPaletteOpen(false)
-        setRoute({ screen: screens[e.key as keyof typeof screens] })
+        setTabs((s) => openTab(s, { screen: screens[e.key as keyof typeof screens] }))
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === 'w') {
+        // reached only when the app menu does not take Cmd+W first
+        e.preventDefault()
+        setTabs((s) => closeTab(s, s.active))
+      } else if ((e.ctrlKey && e.key === 'Tab') || (e.metaKey && e.shiftKey && (e.key === ']' || e.key === '}' || e.key === '[' || e.key === '{'))) {
+        // next and previous tab: Ctrl+Tab and Ctrl+Shift+Tab, or Cmd+Shift+] and Cmd+Shift+[
+        e.preventDefault()
+        const back = e.key === 'Tab' ? e.shiftKey : e.key === '[' || e.key === '{'
+        setTabs((s) => moveFocus(s, back ? -1 : 1))
       } else if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen((o) => !o)
@@ -70,14 +124,16 @@ export function App(): JSX.Element | null {
   const nav = useMemo<Nav>(
     () => ({
       route,
-      navigate: setRoute,
+      navigate,
       openNote,
+      retarget: (from, to) => setTabs((s) => retarget(s, from, to)),
+      closeNote: (rel) => setTabs((s) => closeWhere(s, (r) => r.screen === 'note' && (r.rel === rel || r.rel.startsWith(rel + '/')))),
       openPalette: () => setPaletteOpen(true),
       today: state?.today ?? '',
       focus,
       setFocus
     }),
-    [route, openNote, state?.today, focus, setFocus]
+    [route, navigate, openNote, state?.today, focus, setFocus]
   )
 
   if (!state) return null
@@ -91,6 +147,12 @@ export function App(): JSX.Element | null {
       <div className={`app ${focus ? 'focus-mode' : ''}`} data-testid="app">
         <Sidebar state={state} onStateChange={reload} onEncrypt={() => setEncrypting({ copyCurrent: true, path: state.vaultPath })} />
         <main className="main">
+          <TabBar
+            tabs={tabState}
+            today={state.today}
+            onSelect={(i) => setTabs((s) => ({ ...s, active: i }))}
+            onClose={(i) => setTabs((s) => closeTab(s, i))}
+          />
           {route.screen === 'today' && <Today date={route.date} />}
           {route.screen === 'tasks' && <TasksScreen key={route.tab ?? 'today'} initialTab={route.tab} />}
           {route.screen === 'habits' && <HabitsScreen />}

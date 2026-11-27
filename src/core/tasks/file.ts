@@ -9,11 +9,25 @@ export interface TaskAt {
   line: number
 }
 /** a key present with value undefined clears that field */
-export type TaskPatch = Partial<Pick<Task, 'title' | 'due' | 'priority' | 'repeat'>>
+export type TaskPatch = Partial<Pick<Task, 'title' | 'due' | 'priority' | 'repeat' | 'description'>>
 
 interface Doc {
   lines: string[]
   eol: string
+}
+
+/**
+ * A task as it sits in the file: its own line, then any description lines indented under it.
+ * Description lines are kept verbatim unless the description itself is being changed.
+ */
+interface Span {
+  task: Task
+  line: number
+  /** first line after the task and its description */
+  end: number
+  /** the task line's leading whitespace and bullet, e.g. "    -" */
+  prefix: string
+  indent: string
 }
 
 function open(text: string): Doc {
@@ -25,15 +39,36 @@ function close(doc: Doc): string {
   return doc.lines.join(doc.eol)
 }
 
-function locate(doc: Doc, ref: TaskRef): TaskAt {
+const width = (ws: string): number => ws.replace(/\t/g, '    ').length
+
+function spanAt(doc: Doc, i: number): Span | null {
+  const line = doc.lines[i]
+  const task = parseTaskLine(line)
+  if (!task) return null
+  const m = /^(\s*)([-*+])/.exec(line)!
+  const own = width(m[1])
+  const notes: string[] = []
+  let end = i + 1
+  while (end < doc.lines.length) {
+    const next = doc.lines[end]
+    const lead = /^(\s*)/.exec(next)![1]
+    if (next.trim() === '' || width(lead) <= own || parseTaskLine(next)) break
+    notes.push(next.trim())
+    end++
+  }
+  if (notes.length) task.description = notes.join('\n')
+  return { task, line: i, end, prefix: `${m[1]}${m[2]}`, indent: m[1] }
+}
+
+function locate(doc: Doc, ref: TaskRef): Span {
   if ('id' in ref) {
     for (let i = 0; i < doc.lines.length; i++) {
       const task = parseTaskLine(doc.lines[i])
-      if (task && task.id === ref.id) return { task, line: i }
+      if (task && task.id === ref.id) return spanAt(doc, i)!
     }
-  } else {
-    const task = ref.line >= 0 && ref.line < doc.lines.length ? parseTaskLine(doc.lines[ref.line]) : null
-    if (task) return { task, line: ref.line }
+  } else if (ref.line >= 0 && ref.line < doc.lines.length) {
+    const span = spanAt(doc, ref.line)
+    if (span) return span
   }
   throw new Error('task not found')
 }
@@ -42,88 +77,113 @@ function withId(task: Task): Task {
   return task.id ? task : { ...task, id: newTaskId() }
 }
 
-function insertLine(doc: Doc, line: string): void {
-  let last = -1
-  doc.lines.forEach((l, i) => {
-    if (parseTaskLine(l)) last = i
-  })
-  if (last >= 0) {
-    doc.lines.splice(last + 1, 0, line)
+/** The task line, keeping the indentation and bullet character it already had. */
+function taskLine(task: Task, prefix = '-'): string {
+  return prefix + formatTaskLine(task).slice(1)
+}
+
+function descriptionLines(description: string | undefined, indent: string): string[] {
+  if (!description || !description.trim()) return []
+  return description
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .map((l) => `${indent}  ${l}`)
+}
+
+function block(task: Task): string[] {
+  return [taskLine(task), ...descriptionLines(task.description, '')]
+}
+
+/** Inserts lines after the last task (and its description), or at the end of the file if there are none. */
+function insertBlock(doc: Doc, lines: string[]): void {
+  let after = -1
+  for (let i = 0; i < doc.lines.length; i++) {
+    const span = spanAt(doc, i)
+    if (span) after = span.end - 1
+  }
+  if (after >= 0) {
+    doc.lines.splice(after + 1, 0, ...lines)
     return
   }
   // no tasks yet: append at the end, keeping exactly one trailing newline
-  if (doc.lines[doc.lines.length - 1] === '') doc.lines.splice(doc.lines.length - 1, 0, line)
-  else doc.lines.push(line, '')
+  if (doc.lines[doc.lines.length - 1] === '') doc.lines.splice(doc.lines.length - 1, 0, ...lines)
+  else doc.lines.push(...lines, '')
 }
 
 export function listTasks(text: string): TaskAt[] {
+  const doc = open(text)
   const out: TaskAt[] = []
-  open(text).lines.forEach((l, line) => {
-    const task = parseTaskLine(l)
-    if (task) out.push({ task, line })
-  })
+  for (let i = 0; i < doc.lines.length; i++) {
+    const span = spanAt(doc, i)
+    if (span) out.push({ task: span.task, line: span.line })
+  }
   return out
 }
 
 export function addTask(text: string, input: Omit<Task, 'id' | 'done'>): { text: string; task: Task } {
   const task: Task = { ...input, id: newTaskId(), done: false }
+  if (!task.description?.trim()) delete task.description
   const doc = open(text)
-  insertLine(doc, formatTaskLine(task))
+  insertBlock(doc, block(task))
   return { text: close(doc), task }
 }
 
 export function insertTask(text: string, task: Task): string {
   const doc = open(text)
-  insertLine(doc, formatTaskLine(withId(task)))
+  insertBlock(doc, block(withId(task)))
   return close(doc)
 }
 
 export function updateTask(text: string, ref: TaskRef, patch: TaskPatch): string {
   const doc = open(text)
-  const at = locate(doc, ref)
-  const task: Task = withId({ ...at.task })
+  const span = locate(doc, ref)
+  const task: Task = withId({ ...span.task })
   for (const key of Object.keys(patch) as (keyof TaskPatch)[]) {
     const value = patch[key]
     if (value === undefined || value === '') {
       if (key !== 'title') delete task[key]
     } else (task as unknown as Record<string, unknown>)[key] = value
   }
-  doc.lines[at.line] = formatTaskLine(task)
+  const notes =
+    'description' in patch ? descriptionLines(task.description, span.indent) : doc.lines.slice(span.line + 1, span.end)
+  doc.lines.splice(span.line, span.end - span.line, taskLine(task, span.prefix), ...notes)
   return close(doc)
 }
 
 export function completeTask(text: string, ref: TaskRef, today: string): string {
   const doc = open(text)
-  const at = locate(doc, ref)
-  if (at.task.done) return text
-  const task = withId({ ...at.task, done: true, completed: today })
-  doc.lines[at.line] = formatTaskLine(task)
+  const span = locate(doc, ref)
+  if (span.task.done) return text
+  const task = withId({ ...span.task, done: true, completed: today })
+  doc.lines[span.line] = taskLine(task, span.prefix)
   const rule = task.repeat ? parseRepeat(task.repeat) : null
   if (rule) {
     const next: Task = {
-      ...at.task,
+      ...span.task,
       id: newTaskId(),
       done: false,
-      due: nextOccurrence(rule, at.task.due ?? today, today)
+      due: nextOccurrence(rule, span.task.due ?? today, today)
     }
     delete next.completed
-    doc.lines.splice(at.line + 1, 0, formatTaskLine(next))
+    // the next occurrence carries the same description, written the same way
+    doc.lines.splice(span.end, 0, taskLine(next, span.prefix), ...doc.lines.slice(span.line + 1, span.end))
   }
   return close(doc)
 }
 
 export function uncompleteTask(text: string, ref: TaskRef): string {
   const doc = open(text)
-  const at = locate(doc, ref)
-  const task = withId({ ...at.task, done: false })
+  const span = locate(doc, ref)
+  const task = withId({ ...span.task, done: false })
   delete task.completed
-  doc.lines[at.line] = formatTaskLine(task)
+  doc.lines[span.line] = taskLine(task, span.prefix)
   return close(doc)
 }
 
 export function removeTask(text: string, ref: TaskRef): { text: string; removed: Task } {
   const doc = open(text)
-  const at = locate(doc, ref)
-  doc.lines.splice(at.line, 1)
-  return { text: close(doc), removed: at.task }
+  const span = locate(doc, ref)
+  doc.lines.splice(span.line, span.end - span.line)
+  return { text: close(doc), removed: span.task }
 }

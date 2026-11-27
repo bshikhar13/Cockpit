@@ -83,6 +83,10 @@ test('a full day in Cockpit, straight to plain files', async () => {
   // 8. everything is still there after a restart
   await app.close()
   ;({ app, page } = await launch(vault, userData))
+  // the tabs left open come back, with the last one in front
+  await expect(page.locator('.tab-title')).toHaveText(['Today', 'Ext', 'Habits'])
+  await expect(page.getByTestId('note-title')).toHaveText('Ext')
+  await page.keyboard.press('Meta+1')
   await expect(page.locator('.cm-content')).toContainText('Hello diary')
   await expect(page.getByTestId('habit-tick').locator('input')).toBeChecked()
   await app.close()
@@ -402,5 +406,58 @@ test('projects: three statuses, days left, active ones in bold; shortcuts; focus
   await expect(page.locator('.sidebar')).toBeHidden()
   await page.keyboard.press('Meta+2')
   await expect(page.locator('.sidebar')).toBeVisible()
+  await app.close()
+})
+
+test('notes open in tabs that follow renames and come back next launch; tasks take a short description', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cockpit-e2e-vault-'))
+  const userData = mkdtempSync(join(tmpdir(), 'cockpit-e2e-data-'))
+  mkdirSync(join(vault, 'Inbox'), { recursive: true })
+  writeFileSync(join(vault, 'Inbox/Alpha.md'), 'First note.\n')
+  writeFileSync(join(vault, 'Inbox/Beta.md'), 'Second note.\n')
+  writeFileSync(join(vault, 'Inbox/Tasks.md'), `- [ ] Call the bank 📅 ${today} 🆔 bank01\n`)
+  let { app, page } = await launch(vault, userData)
+  const tabs = page.getByTestId('tab')
+  await expect(tabs).toHaveText(['Today×'])
+
+  // each note opens in its own tab; opening one again focuses it instead of duplicating it
+  await page.locator('.tree-row.note', { hasText: 'Alpha' }).click()
+  await page.locator('.tree-row.note', { hasText: 'Beta' }).click()
+  await expect(tabs).toHaveText(['Today×', 'Alpha×', 'Beta×'])
+  await page.locator('.tree-row.note', { hasText: 'Alpha' }).click()
+  await expect(tabs).toHaveCount(3)
+  await expect(page.locator('.tab.active')).toHaveText('Alpha×')
+  await tabs.nth(2).click()
+  await expect(page.getByTestId('note-title')).toHaveText('Beta')
+
+  // renaming the note in front renames its tab
+  await page.getByRole('button', { name: 'Rename' }).click()
+  await page.getByTestId('name-dialog').locator('input').fill('Gamma')
+  await page.getByTestId('name-dialog').locator('button[type=submit]').click()
+  await expect(tabs).toHaveText(['Today×', 'Alpha×', 'Gamma×'])
+  await expect(page.getByTestId('note-title')).toHaveText('Gamma')
+
+  // Cmd+W closes the tab in front; the window stays
+  await page.keyboard.press('Meta+w')
+  await expect(tabs).toHaveText(['Today×', 'Alpha×'])
+  await expect(page.getByTestId('note-title')).toHaveText('Alpha')
+
+  // a description on a task: written under the task in the file, shown under it in lists, three lines at most
+  await page.keyboard.press('Meta+2')
+  await page.getByTestId('task-row').filter({ hasText: 'Call the bank' }).locator('.task-main').click()
+  await page.getByTestId('task-description').fill('Ask about the fee.\nCard ends 1234.\nBefore noon.\nA fourth line.')
+  await expect(page.getByTestId('task-description')).toHaveValue('Ask about the fee.\nCard ends 1234.\nBefore noon.')
+  await page.getByTestId('task-editor').locator('button[type=submit]').click()
+  await expect(page.getByTestId('task-desc')).toHaveText('Ask about the fee.\nCard ends 1234.\nBefore noon.')
+  await expect
+    .poll(() => read(vault, 'Inbox/Tasks.md'))
+    .toBe(`- [ ] Call the bank 📅 ${today} 🆔 bank01\n  Ask about the fee.\n  Card ends 1234.\n  Before noon.\n`)
+  await expect(page.locator('.tab-title')).toHaveText(['Today', 'Alpha', 'Tasks'])
+
+  // tabs come back next launch, minus notes deleted meanwhile
+  await app.close()
+  ;({ app, page } = await launch(vault, userData))
+  await expect(page.locator('.tab-title')).toHaveText(['Today', 'Alpha', 'Tasks'])
+  await expect(page.locator('.tab.active .tab-title')).toHaveText('Tasks')
   await app.close()
 })

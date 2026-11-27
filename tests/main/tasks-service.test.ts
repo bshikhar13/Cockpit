@@ -88,3 +88,14 @@ test('a hand-written line with no id can be completed by line number', async () 
     /^- \[x\] Hand written 📅 2026-11-11 ✅ 2026-11-11 🆔 [a-z0-9]{6}\n$/
   )
 })
+
+test('descriptions are saved, kept to three lines, and cleared', async () => {
+  const added = await t.add({ title: 'With notes', description: '  one\n\ntwo  \nthree\nfour\n' })
+  expect(added.description).toBe('one\ntwo\nthree')
+  const h = { file: added.file, ref: { id: added.id! } }
+  await t.update(h, { description: 'just this' })
+  expect(t.list({ view: 'inbox' }).find((x) => x.title === 'With notes')!.description).toBe('just this')
+  await t.update(h, { description: '   ' })
+  expect(t.list({ view: 'inbox' }).find((x) => x.title === 'With notes')!.description).toBeUndefined()
+  expect((await v.read('Inbox/Tasks.md')).text).not.toContain('just this')
+})

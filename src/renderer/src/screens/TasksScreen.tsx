@@ -58,37 +58,53 @@ export function TasksScreen({ initialTab }: { initialTab?: Tab }): JSX.Element {
 
             {tab !== 'grouped' && (
               <>
+                {items.length > 0 && <div className="task-panel">{items.map((t) => row(t, tab !== 'inbox'))}</div>}
+                {tasks.data && items.length === 0 && <div className="empty task-empty">{EMPTY[tab]}</div>}
                 <TaskAdd
                   key={tab}
+                  compact
                   defaultDue={tab === 'today' ? nav.today : undefined}
                   defaultContainer="Inbox"
                   pickContainer={tab !== 'inbox'}
                 />
-                <div style={{ marginTop: 10 }}>
-                  {items.map((t) => row(t, tab !== 'inbox'))}
-                  {tasks.data && items.length === 0 && <div className="empty">{EMPTY[tab]}</div>}
-                </div>
               </>
             )}
 
             {tab === 'grouped' &&
-              containers
-                .filter((c) => !c.done || items.some((t) => t.container === c.rel))
-                .map((c) => {
-                  const mine = items.filter((t) => t.container === c.rel)
-                  return (
-                    <div key={c.rel} className="group">
-                      <h3 onClick={() => c.kind !== 'inbox' && nav.openNote(`${c.rel}/${c.name}.md`)}>
-                        {c.name}
-                        <small>
-                          {c.kind} · {mine.filter((t) => !t.done).length} open
-                        </small>
-                      </h3>
-                      {mine.map((t) => row(t, false))}
-                      <TaskAdd defaultContainer={c.rel} />
-                    </div>
-                  )
-                })}
+              (() => {
+                const withTasks = containers.filter((c) => items.some((t) => t.container === c.rel))
+                // projects and areas with nothing open are listed together at the end, not as empty boxes
+                const quiet = containers.filter((c) => !c.done && !items.some((t) => t.container === c.rel))
+                return (
+                  <>
+                    {withTasks.map((c) => {
+                      const mine = items.filter((t) => t.container === c.rel)
+                      return (
+                        <div key={c.rel} className="group" data-testid={`group-${c.rel}`}>
+                          <h3 onClick={() => c.kind !== 'inbox' && nav.openNote(`${c.rel}/${c.name}.md`)}>
+                            {c.name}
+                            <small>
+                              {c.kind} · {mine.filter((t) => !t.done).length} open
+                            </small>
+                          </h3>
+                          <div className="task-panel">{mine.map((t) => row(t, false))}</div>
+                          <TaskAdd compact defaultContainer={c.rel} />
+                        </div>
+                      )
+                    })}
+                    {quiet.length > 0 && (
+                      <div className="quiet-groups">
+                        <span className="quiet-label">Nothing open</span>
+                        {quiet.map((c) => (
+                          <button key={c.rel} onClick={() => c.kind !== 'inbox' && nav.openNote(`${c.rel}/${c.name}.md`)}>
+                            {c.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
           </div>
         </div>
       </div>

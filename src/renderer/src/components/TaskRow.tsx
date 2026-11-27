@@ -36,6 +36,11 @@ export function TaskRow(props: { task: TaskItem; today: string; showContainer?: 
       <input type="checkbox" checked={task.done} onChange={toggle} aria-label={`Complete ${task.title}`} />
       <div className="task-main" onClick={props.onOpen}>
         <div className="task-title">{task.title}</div>
+        {task.description && (
+          <div className="task-desc" title={task.description} data-testid="task-desc">
+            {task.description}
+          </div>
+        )}
         <div className="task-meta">
           {task.priority && <span className={`prio ${task.priority}`} title={`${task.priority} priority`}>{PRIORITY_MARK[task.priority]}</span>}
           {task.due && <span className={`due ${overdue ? 'overdue' : ''}`}>{dueLabel(task.due, today)}</span>}

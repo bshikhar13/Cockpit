@@ -7,6 +7,12 @@ import type { Priority, TaskHandle, TaskInput, TaskItem, TaskView } from '../../
 import type { Vault } from '../vault'
 import type { VaultIndex } from '../vault-index'
 
+/** At most three non-empty lines, each trimmed; empty means no description. */
+export function cleanDescription(text: string | undefined): string | undefined {
+  const lines = (text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3)
+  return lines.length ? lines.join('\n') : undefined
+}
+
 const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
 const rank = (t: TaskItem): number => (t.priority ? RANK[t.priority] : 3)
 
@@ -85,7 +91,8 @@ export class TasksService {
       title,
       ...(due ? { due } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
-      ...(input.repeat ? { repeat: input.repeat } : {})
+      ...(input.repeat ? { repeat: input.repeat } : {}),
+      ...(cleanDescription(input.description) ? { description: cleanDescription(input.description) } : {})
     })
     await this.writeFile(file, text)
     return this.index.tasks().find((t) => t.file === file && t.id === task.id)!
@@ -94,6 +101,7 @@ export class TasksService {
   async update(h: TaskHandle, patch: TaskPatch): Promise<void> {
     const p: TaskPatch = { ...patch }
     if (p.title !== undefined && !p.title.trim()) throw new Error('A task needs a title')
+    if ('description' in p) p.description = cleanDescription(p.description)
     if (p.repeat) {
       this.checkRepeat(p.repeat)
       const current = this.index.tasks().find((t) => t.file === h.file && ('id' in h.ref ? t.id === h.ref.id : t.line === h.ref.line))

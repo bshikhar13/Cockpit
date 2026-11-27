@@ -12,6 +12,7 @@ export function TaskEditor({ task, onClose }: { task: TaskItem; onClose: () => v
   const [priority, setPriority] = useState<Priority | ''>(task.priority ?? '')
   const [repeat, setRepeat] = useState(task.repeat ?? '')
   const [container, setContainer] = useState(task.container)
+  const [description, setDescription] = useState(task.description ?? '')
   const [error, setError] = useState('')
   const custom = repeat !== '' && !REPEAT_PRESETS.includes(repeat.toLowerCase())
   const [customOpen, setCustomOpen] = useState(custom)
@@ -24,6 +25,7 @@ export function TaskEditor({ task, onClose }: { task: TaskItem; onClose: () => v
       if (due !== (task.due ?? '')) patch.due = due || undefined
       if (priority !== (task.priority ?? '')) patch.priority = priority || undefined
       if (repeat.trim() !== (task.repeat ?? '')) patch.repeat = repeat.trim() || undefined
+      if (description.trim() !== (task.description ?? '').trim()) patch.description = description.trim() || undefined
       const handle = handleOf(task)
       if (Object.keys(patch).length) await api.tasks.update(handle, patch)
       if (container !== task.container) await api.tasks.move(handle, container)
@@ -45,6 +47,19 @@ export function TaskEditor({ task, onClose }: { task: TaskItem; onClose: () => v
     <div className="overlay" onMouseDown={onClose}>
       <form className="dialog task-editor" onMouseDown={(e) => e.stopPropagation()} onSubmit={save} data-testid="task-editor">
         <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onClose()} />
+        <textarea
+          className="task-description-input"
+          rows={3}
+          value={description}
+          placeholder="Description (optional)"
+          // three lines at most: a fourth line break is simply not taken
+          onChange={(e) => setDescription(e.target.value.split('\n').slice(0, 3).join('\n'))}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') onClose()
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit()
+          }}
+          data-testid="task-description"
+        />
         <label>
           Due
           <span className="row">
