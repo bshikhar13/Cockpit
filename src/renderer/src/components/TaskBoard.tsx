@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { TaskItem } from '../../../core/types'
+import { useRef, useState } from 'react'
+import type { TaskItem, TaskRef } from '../../../core/types'
 import { api, errorMessage } from '../api'
 import { useNav } from '../nav'
 import { buildBoard } from './board'
@@ -14,41 +14,76 @@ const KIND_LABEL = { inbox: 'Inbox', project: 'Project', area: 'Area' } as const
 /** Tasks as cards, one column per project and area. Drag a card to another column to move the task there. */
 export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; onOpen(task: TaskItem): void }): JSX.Element {
   const nav = useNav()
-  const [over, setOver] = useState<string | null>(null)
+  // where a dragged card would land: which column, and in front of which open card (its index)
+  const [over, setOver] = useState<{ col: string; index: number } | null>(null)
+  const dragging = useRef<string | null>(null)
   const [error, setError] = useState('')
   const columns = buildBoard(props.containers, props.tasks)
+  const keyOf = (t: TaskItem): string => `${t.file}:${t.id ?? t.line}`
 
-  const drop = (e: React.DragEvent, to: string): void => {
-    e.preventDefault()
-    setOver(null)
-    const raw = e.dataTransfer.getData(DRAG)
-    if (!raw) return
-    const { handle, from } = JSON.parse(raw) as { handle: ReturnType<typeof handleOf>; from: string }
-    if (from === to) return
-    api.tasks.move(handle, to).then(
+  const move = (task: TaskItem, to: string, before: TaskRef | null): void => {
+    api.tasks.move(handleOf(task), to, before).then(
       () => setError(''),
       (err) => setError(errorMessage(err))
     )
+  }
+
+  /** The insertion point under the pointer: before the first open card whose middle is below it. */
+  const indexAt = (section: HTMLElement, y: number): number => {
+    const cards = [...section.querySelectorAll<HTMLElement>('.board-card.open')]
+    const i = cards.findIndex((card) => {
+      const r = card.getBoundingClientRect()
+      return y < r.top + r.height / 2
+    })
+    return i < 0 ? cards.length : i
+  }
+
+  const drop = (e: React.DragEvent, colRel: string, open: TaskItem[]): void => {
+    e.preventDefault()
+    const at = over?.col === colRel ? over.index : open.length
+    setOver(null)
+    dragging.current = null
+    const raw = e.dataTransfer.getData(DRAG)
+    if (!raw) return
+    const { key } = JSON.parse(raw) as { key: string }
+    const task = props.tasks.find((t) => keyOf(t) === key)
+    if (!task) return
+    const target = open[at]
+    if (target && keyOf(target) === key) return // dropped onto itself
+    if (task.container === colRel && open[at - 1] && keyOf(open[at - 1]) === key) return // already there
+    move(task, colRel, target ? handleOf(target).ref : null)
+  }
+
+  /** Option+Up and Option+Down move a card within its column from the keyboard. */
+  const nudge = (task: TaskItem, open: TaskItem[], step: -1 | 1): void => {
+    const i = open.findIndex((t) => keyOf(t) === keyOf(task))
+    if (i < 0) return
+    if (step === -1 && i > 0) move(task, task.container, handleOf(open[i - 1]).ref)
+    if (step === 1 && i < open.length - 1) move(task, task.container, open[i + 2] ? handleOf(open[i + 2]).ref : null)
   }
 
   return (
     <>
       {error && <p className="error board-error">{error}</p>}
       <div className="board" data-testid="board">
-        {columns.map((col) => (
+        {columns.map((col) => {
+          const open = col.tasks.filter((t) => !t.done)
+          const marker = over?.col === col.rel ? over.index : -1
+          return (
           <section
             key={col.rel}
-            className={`board-col ${over === col.rel ? 'drop-target' : ''} col-${col.kind} status-${col.status}`}
+            className={`board-col ${marker >= 0 ? 'drop-target' : ''} col-${col.kind} status-${col.status}`}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(DRAG)) return
               e.preventDefault()
               e.dataTransfer.dropEffect = 'move'
-              if (over !== col.rel) setOver(col.rel)
+              const index = indexAt(e.currentTarget, e.clientY)
+              if (over?.col !== col.rel || over.index !== index) setOver({ col: col.rel, index })
             }}
             onDragLeave={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null)
             }}
-            onDrop={(e) => drop(e, col.rel)}
+            onDrop={(e) => drop(e, col.rel, open)}
             data-testid={`board-col-${col.rel}`}
           >
             <header
@@ -63,16 +98,32 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
             <div className="board-cards">
               {col.tasks.map((t) => {
                 const overdue = !t.done && t.due !== undefined && t.due < nav.today
+                const openIndex = t.done ? -1 : open.indexOf(t)
                 return (
                   <article
-                    key={`${t.file}:${t.id ?? t.line}`}
-                    className={`board-card ${t.done ? 'done' : ''}`}
+                    key={keyOf(t)}
+                    className={`board-card ${t.done ? 'done' : 'open'} ${openIndex >= 0 && openIndex === marker ? 'drop-before' : ''} ${
+                      dragging.current === keyOf(t) ? 'dragging' : ''
+                    }`}
                     draggable={!t.done}
+                    tabIndex={0}
                     onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG, JSON.stringify({ handle: handleOf(t), from: t.container }))
+                      dragging.current = keyOf(t)
+                      e.dataTransfer.setData(DRAG, JSON.stringify({ key: keyOf(t) }))
                       e.dataTransfer.effectAllowed = 'move'
                     }}
+                    onDragEnd={() => {
+                      dragging.current = null
+                      setOver(null)
+                    }}
                     onClick={() => props.onOpen(t)}
+                    onKeyDown={(e) => {
+                      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !t.done) {
+                        e.preventDefault()
+                        nudge(t, open, e.key === 'ArrowUp' ? -1 : 1)
+                      } else if (e.key === 'Enter') props.onOpen(t)
+                    }}
+                    title="Drag to move, or Option+↑/↓"
                     data-testid="board-card"
                   >
                     <div className="board-card-top">
@@ -96,11 +147,13 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
                   </article>
                 )
               })}
+              {marker >= 0 && marker === open.length && open.length > 0 && <div className="board-drop-end" />}
               {col.tasks.length === 0 && <div className="board-empty">Nothing here</div>}
             </div>
             <TaskAdd compact defaultContainer={col.rel} />
           </section>
-        ))}
+          )
+        })}
       </div>
     </>
   )

@@ -1,4 +1,4 @@
-import type { Priority, TaskItem } from '../../../core/types'
+import type { TaskItem } from '../../../core/types'
 import type { Container } from './containers'
 
 export interface BoardColumn {
@@ -11,17 +11,13 @@ export interface BoardColumn {
   open: number
 }
 
-const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
-
-/** Within a column: dated tasks by date and then priority, undated tasks after, finished ones last. */
+/**
+ * Within a column, tasks keep the order they have in their Tasks.md, which is the order arranged
+ * on the board; finished ones go last.
+ */
 function order(a: TaskItem, b: TaskItem): number {
   if (a.done !== b.done) return a.done ? 1 : -1
-  if (a.due !== b.due) {
-    if (!a.due) return 1
-    if (!b.due) return -1
-    return a.due < b.due ? -1 : 1
-  }
-  return (a.priority ? RANK[a.priority] : 3) - (b.priority ? RANK[b.priority] : 3) || a.title.localeCompare(b.title)
+  return a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1
 }
 
 const PLACE = (c: { kind: string; status: string }): number =>

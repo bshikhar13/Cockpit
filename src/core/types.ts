@@ -157,7 +157,8 @@ export interface CockpitApi {
     update(h: TaskHandle, patch: TaskPatch): Promise<void>
     complete(h: TaskHandle): Promise<void>
     uncomplete(h: TaskHandle): Promise<void>
-    move(h: TaskHandle, toContainer: string): Promise<void>
+    /** to another project or area, or to a new position; `before` is the task it lands in front of, null for the end */
+    move(h: TaskHandle, toContainer: string, before?: TaskRef | null): Promise<void>
     remove(h: TaskHandle): Promise<void>
   }
   habits: {

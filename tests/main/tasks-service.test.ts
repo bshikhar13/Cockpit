@@ -99,3 +99,21 @@ test('descriptions are saved, kept to three lines, and cleared', async () => {
   expect(t.list({ view: 'inbox' }).find((x) => x.title === 'With notes')!.description).toBeUndefined()
   expect((await v.read('Inbox/Tasks.md')).text).not.toContain('just this')
 })
+
+test('a task can be moved to a chosen position, within its own list or into another', async () => {
+  const titles = (container: string) => t.list({ view: 'container', container }).map((x) => x.title)
+  const h = (title: string) => {
+    const x = t.list({ view: 'all' }).find((i) => i.title === title)!
+    return { file: x.file, ref: { id: x.id! } }
+  }
+  const idOf = (title: string) => ({ id: t.list({ view: 'all' }).find((i) => i.title === title)!.id! })
+  expect(titles('Inbox')).toEqual(['Overdue', 'Today low', 'Undated', 'Next week', 'Far'])
+  await t.move(h('Far'), 'Inbox', idOf('Overdue'))
+  expect(titles('Inbox')).toEqual(['Far', 'Overdue', 'Today low', 'Undated', 'Next week'])
+  await t.move(h('Far'), 'Inbox', null)
+  expect(titles('Inbox')).toEqual(['Overdue', 'Today low', 'Undated', 'Next week', 'Far'])
+  // into another list, before a chosen task there
+  await t.move(h('Undated'), 'Areas/Job', idOf('Today high'))
+  expect(titles('Areas/Job')).toEqual(['Undated', 'Today high'])
+  expect(titles('Inbox')).not.toContain('Undated')
+})

@@ -103,7 +103,7 @@ export function registerIpc(handle: (channel: string, fn: Handler) => void, deps
     'tasks.update': mutate((h, patch) => rt().tasks.update(h, patch)),
     'tasks.complete': mutate((h) => rt().tasks.complete(h)),
     'tasks.uncomplete': mutate((h) => rt().tasks.uncomplete(h)),
-    'tasks.move': mutate((h, to: string) => rt().tasks.move(h, to)),
+    'tasks.move': mutate((h, to: string, before) => rt().tasks.move(h, to, before)),
     'tasks.remove': mutate((h) => rt().tasks.remove(h)),
 
     'habits.list': async () => rt().habits.list(),

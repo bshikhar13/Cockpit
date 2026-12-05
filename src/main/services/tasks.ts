@@ -1,6 +1,6 @@
 import { addDays } from '../../core/day'
 import {
-  addTask, completeTask, insertTask, removeTask, uncompleteTask, updateTask, type TaskPatch
+  addTask, completeTask, insertTask, removeTask, reorderTask, uncompleteTask, updateTask, type TaskPatch, type TaskRef
 } from '../../core/tasks/file'
 import { parseRepeat } from '../../core/tasks/repeat'
 import type { Priority, TaskHandle, TaskInput, TaskItem, TaskView } from '../../core/types'
@@ -119,11 +119,19 @@ export class TasksService {
     await this.writeFile(h.file, uncompleteTask(await this.readFile(h.file), h.ref))
   }
 
-  async move(h: TaskHandle, toContainer: string): Promise<void> {
+  /**
+   * Moves a task to another project or area, or to a new position in its own. `before` is the task
+   * it should land in front of (in the target list); null or left out puts it at the end.
+   */
+  async move(h: TaskHandle, toContainer: string, before?: TaskRef | null): Promise<void> {
     const target = `${toContainer}/Tasks.md`
-    if (target === h.file) return
+    if (target === h.file) {
+      if (before === undefined) return
+      await this.writeFile(h.file, reorderTask(await this.readFile(h.file), h.ref, before))
+      return
+    }
     const { text, removed } = removeTask(await this.readFile(h.file), h.ref)
-    await this.writeFile(target, insertTask(await this.readFile(target), removed))
+    await this.writeFile(target, insertTask(await this.readFile(target), removed, before ?? null))
     await this.writeFile(h.file, text)
   }
 

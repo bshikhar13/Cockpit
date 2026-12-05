@@ -510,3 +510,40 @@ test('task board: a column per project and area, drag a card to move the task; C
   await expect.poll(() => read(vault, 'Projects/Newsletter/Tasks.md')).toContain('Draft issue one, final')
   await app.close()
 })
+
+test('task board: reorder cards within a column and drop them at a chosen spot in another; the files keep the order', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cockpit-e2e-vault-'))
+  const userData = mkdtempSync(join(tmpdir(), 'cockpit-e2e-data-'))
+  mkdirSync(join(vault, 'Areas/Work'), { recursive: true })
+  mkdirSync(join(vault, 'Inbox'), { recursive: true })
+  writeFileSync(join(vault, 'Areas/Work/Work.md'), '')
+  writeFileSync(join(vault, 'Areas/Work/Tasks.md'), '- [ ] One 🆔 one001\n  first note\n- [ ] Two 🆔 two002\n- [ ] Three 🆔 thr003\n')
+  writeFileSync(join(vault, 'Inbox/Tasks.md'), '- [ ] Alpha 🆔 alp001\n- [ ] Beta 🆔 bet002\n')
+  const { app, page } = await launch(vault, userData)
+  await expect(page.getByTestId('today-heading')).toBeVisible()
+  await page.keyboard.press('Meta+2')
+  await page.getByTestId('tab-board').click()
+  const cards = (rel: string) => page.getByTestId(`board-col-${rel}`).locator('.board-card-title')
+  const card = (rel: string, title: string) => page.getByTestId(`board-col-${rel}`).getByTestId('board-card').filter({ hasText: title })
+  const titlesInFile = (rel: string) => [...read(vault, rel).matchAll(/\] (\w+) 🆔/g)].map((m) => m[1])
+  await expect(cards('Areas/Work')).toHaveText(['One', 'Two', 'Three'])
+
+  // drag Three onto the top half of One: it goes first, in the file too
+  await card('Areas/Work', 'Three').dragTo(card('Areas/Work', 'One'), { targetPosition: { x: 40, y: 4 } })
+  await expect(cards('Areas/Work')).toHaveText(['Three', 'One', 'Two'])
+  await expect.poll(() => titlesInFile('Areas/Work/Tasks.md')).toEqual(['Three', 'One', 'Two'])
+  expect(read(vault, 'Areas/Work/Tasks.md')).toContain('- [ ] One 🆔 one001\n  first note\n') // its note moved with it
+
+  // drop Beta between Three and One in another column
+  await card('Inbox', 'Beta').dragTo(card('Areas/Work', 'One'), { targetPosition: { x: 40, y: 4 } })
+  await expect(cards('Areas/Work')).toHaveText(['Three', 'Beta', 'One', 'Two'])
+  await expect(cards('Inbox')).toHaveText(['Alpha'])
+  await expect.poll(() => titlesInFile('Areas/Work/Tasks.md')).toEqual(['Three', 'Beta', 'One', 'Two'])
+
+  // Option+Down from the keyboard
+  await card('Areas/Work', 'Three').focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(cards('Areas/Work')).toHaveText(['Beta', 'Three', 'One', 'Two'])
+  await expect.poll(() => titlesInFile('Areas/Work/Tasks.md')).toEqual(['Beta', 'Three', 'One', 'Two'])
+  await app.close()
+})

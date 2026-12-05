@@ -129,9 +129,38 @@ export function addTask(text: string, input: Omit<Task, 'id' | 'done'>): { text:
   return { text: close(doc), task }
 }
 
-export function insertTask(text: string, task: Task): string {
+/** Writes a task (from another file) before the given task, or after the last task when none is given. */
+export function insertTask(text: string, task: Task, before: TaskRef | null = null): string {
   const doc = open(text)
-  insertBlock(doc, block(withId(task)))
+  if (before) {
+    const at = locate(doc, before)
+    doc.lines.splice(at.line, 0, ...block(withId(task)))
+  } else insertBlock(doc, block(withId(task)))
+  return close(doc)
+}
+
+/**
+ * Moves a task, with its description lines, to just before another task in the same file, or to
+ * the end of the task list when `before` is null. Every other line stays as it was.
+ */
+export function reorderTask(text: string, ref: TaskRef, before: TaskRef | null): string {
+  const doc = open(text)
+  const moving = locate(doc, ref)
+  const target = before ? locate(doc, before) : null
+  if (target && (target.line === moving.line || target.line === moving.end)) return text
+  const lines = doc.lines.splice(moving.line, moving.end - moving.line)
+  if (target) {
+    const at = target.line > moving.line ? target.line - lines.length : target.line
+    doc.lines.splice(at, 0, ...lines)
+    return close(doc)
+  }
+  let lastEnd = -1
+  for (let i = 0; i < doc.lines.length; i++) {
+    const span = spanAt(doc, i)
+    if (span) lastEnd = span.end
+  }
+  if (lastEnd < 0 || lastEnd <= moving.line) return text // it was already the last task
+  doc.lines.splice(lastEnd, 0, ...lines)
   return close(doc)
 }
 

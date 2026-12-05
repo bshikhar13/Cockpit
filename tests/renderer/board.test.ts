@@ -24,7 +24,7 @@ test('columns: Inbox, then active projects, projects to pick up, and areas; done
   expect(withDone.map((col) => col.name)).toContain('Old site')
 })
 
-test('each column holds its own tasks: dated first by date, then priority, then undated; finished ones last', () => {
+test('each column holds its own tasks, in the order they are written (the order you arrange); finished ones last', () => {
   const board = buildBoard(containers, [
     t('Undated', 'Areas/Work'),
     t('Later', 'Areas/Work', { due: '2026-12-20' }),
@@ -34,7 +34,7 @@ test('each column holds its own tasks: dated first by date, then priority, then 
     t('Elsewhere', 'Areas/Health')
   ])
   const work = board.find((col) => col.rel === 'Areas/Work')!
-  expect(work.tasks.map((x) => x.title)).toEqual(['Sooner high', 'Sooner low', 'Later', 'Undated', 'Done one'])
+  expect(work.tasks.map((x) => x.title)).toEqual(['Undated', 'Later', 'Sooner low', 'Sooner high', 'Done one'])
   expect(work.open).toBe(4)
   expect(board.find((col) => col.rel === 'Areas/Health')!.tasks.map((x) => x.title)).toEqual(['Elsewhere'])
 })
