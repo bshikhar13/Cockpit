@@ -547,3 +547,34 @@ test('task board: reorder cards within a column and drop them at a chosen spot i
   await expect.poll(() => titlesInFile('Areas/Work/Tasks.md')).toEqual(['Beta', 'Three', 'One', 'Two'])
   await app.close()
 })
+
+test('high-priority tasks have a reddish background in lists and on the board, until they are done', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cockpit-e2e-vault-'))
+  const userData = mkdtempSync(join(tmpdir(), 'cockpit-e2e-data-'))
+  mkdirSync(join(vault, 'Inbox'), { recursive: true })
+  writeFileSync(join(vault, 'Inbox/Tasks.md'), `- [ ] Urgent thing 📅 ${today} ⏫ 🆔 urg001\n- [ ] Normal thing 📅 ${today} 🔼 🆔 nor001\n`)
+  const { app, page } = await launch(vault, userData)
+  await expect(page.getByTestId('today-heading')).toBeVisible()
+  /** true when the element's background is noticeably redder than it is green or blue */
+  const reddish = (loc: ReturnType<typeof page.locator>) =>
+    loc.evaluate((el) => {
+      const [r, g, b] = getComputedStyle(el).backgroundColor.match(/\d+/g)!.map(Number)
+      return r > 200 && r - g > 10 && r - b > 10
+    })
+  const row = (title: string) => page.getByTestId('task-row').filter({ hasText: title })
+  await expect.poll(() => reddish(row('Urgent thing'))).toBe(true)
+  expect(await reddish(row('Normal thing'))).toBe(false)
+
+  await page.keyboard.press('Meta+2')
+  await page.getByTestId('tab-board').click()
+  const card = (title: string) => page.getByTestId('board-card').filter({ hasText: title })
+  expect(await reddish(card('Urgent thing'))).toBe(true)
+  expect(await reddish(card('Normal thing'))).toBe(false)
+
+  // once done, it is no longer marked
+  await page.getByLabel('Complete Urgent thing').click()
+  await page.getByTestId('tab-today').click()
+  await page.locator('.tabs label', { hasText: 'Show completed' }).locator('input').check()
+  await expect.poll(() => reddish(row('Urgent thing'))).toBe(false)
+  await app.close()
+})

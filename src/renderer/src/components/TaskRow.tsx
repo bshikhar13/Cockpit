@@ -32,7 +32,10 @@ export function TaskRow(props: { task: TaskItem; today: string; showContainer?: 
   const overdue = !task.done && task.due !== undefined && task.due < today
   const toggle = (): void => void (task.done ? api.tasks.uncomplete(handleOf(task)) : api.tasks.complete(handleOf(task)))
   return (
-    <div className={`task-row ${task.done ? 'done' : ''} ${props.onOpen ? 'clickable' : ''}`} data-testid="task-row">
+    <div
+      className={`task-row ${task.done ? 'done' : ''} ${props.onOpen ? 'clickable' : ''} ${task.priority === 'high' && !task.done ? 'prio-high' : ''}`}
+      data-testid="task-row"
+    >
       <input type="checkbox" checked={task.done} onChange={toggle} aria-label={`Complete ${task.title}`} />
       <div className="task-main" onClick={props.onOpen}>
         <div className="task-title">{task.title}</div>

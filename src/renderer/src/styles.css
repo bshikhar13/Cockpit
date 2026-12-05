@@ -853,3 +853,12 @@ button.link:hover { text-decoration: underline; background: none; }
 .board-drop-end { height: 3px; border-radius: 2px; background: var(--accent); margin-top: -3px; }
 .board-card.dragging { opacity: 0.4; }
 .board-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* high-priority tasks: a soft red background and a red edge, everywhere tasks are listed */
+.task-row.prio-high,
+.task-panel .task-row.prio-high { background: #fbeceb; box-shadow: inset 3px 0 0 #d4553f; }
+.task-row.prio-high:hover,
+.task-panel .task-row.prio-high:hover { background: #f8e2e0; }
+.board-card.prio-high { background: #fbeceb; border-color: #efc4be; box-shadow: inset 3px 0 0 #d4553f, 0 1px 2px rgba(20, 40, 45, 0.06); }
+.board-card.prio-high:hover { border-color: #e2a79f; }
+.board-card.prio-high.drop-before { box-shadow: 0 -5px 0 -2px var(--accent), inset 3px 0 0 #d4553f; }

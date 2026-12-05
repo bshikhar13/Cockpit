@@ -102,7 +102,7 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
                 return (
                   <article
                     key={keyOf(t)}
-                    className={`board-card ${t.done ? 'done' : 'open'} ${openIndex >= 0 && openIndex === marker ? 'drop-before' : ''} ${
+                    className={`board-card ${t.done ? 'done' : 'open'} ${t.priority === 'high' && !t.done ? 'prio-high' : ''} ${openIndex >= 0 && openIndex === marker ? 'drop-before' : ''} ${
                       dragging.current === keyOf(t) ? 'dragging' : ''
                     }`}
                     draggable={!t.done}
