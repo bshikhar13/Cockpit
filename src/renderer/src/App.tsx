@@ -9,6 +9,8 @@ import { NotePage } from './screens/NotePage'
 import { TasksScreen } from './screens/TasksScreen'
 import { Today } from './screens/Today'
 import { CommandPalette, noteOpened } from './shell/CommandPalette'
+import { TaskEditor } from './components/TaskEditor'
+import type { TaskItem } from '../../core/types'
 import { EncryptDialog } from './shell/EncryptDialog'
 import { Sidebar } from './shell/Sidebar'
 import { UnlockScreen } from './shell/UnlockScreen'
@@ -22,6 +24,8 @@ export function App(): JSX.Element | null {
   const navigate = useCallback((r: Route) => setTabs((s) => openTab(s, r)), [])
   const [restoredFor, setRestoredFor] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // a task picked in search opens for editing over whatever screen is showing
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null)
   const [focus, setFocusState] = useState(false)
   const setFocus = useCallback((on: boolean) => {
     setFocusState(on)
@@ -163,7 +167,8 @@ export function App(): JSX.Element | null {
             Esc to leave focus
           </button>
         )}
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onOpenTask={setEditingTask} />
+        {editingTask && <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />}
       </div>
     </NavContext.Provider>
   )

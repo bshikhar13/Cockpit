@@ -83,8 +83,13 @@ note lists what links to it.
 <img src="docs/screenshots/tasks.png" alt="The Tasks screen grouped by project and area" />
 
 Today, Upcoming, Inbox, and a view grouped by project and area. Tasks take a due date, a
-priority, and a repeat rule. A repeating task ticked late makes one new task, never a backlog.
-Tasks without a date never clutter Today.
+priority, a repeat rule, and a short description. A repeating task ticked late makes one new task,
+never a backlog. Tasks without a date never clutter Today.
+
+<img src="docs/screenshots/board.png" alt="The task board: a column for Inbox and each project and area, with task cards" />
+
+The **Board** view lays tasks out as cards, one column per project and area. Drag a card to another
+column to move the task there.
 
 ### Habits
 
@@ -104,12 +109,15 @@ onto a quietly lined sheet. <kbd>Esc</kbd> brings it all back.
 
 <img src="docs/screenshots/search.png" alt="The search palette finding notes by title and by text" />
 
-<kbd>⌘</kbd><kbd>K</kbd> finds any note by title or by a word inside it.
+<kbd>⌘</kbd><kbd>K</kbd> finds any note by title or by a word inside it, and any task by its title
+or description.
 
 ### Also
 
 - **Live-preview editor.** Markdown renders as you type: headings, lists, checkboxes, links,
   images, video. Tables are edited like a small spreadsheet; type `/table` to make one.
+- **Tabs.** Notes open in tabs that follow renames and come back next time.
+  <kbd>⌘</kbd><kbd>W</kbd> closes one.
 - **Shortcuts.** <kbd>⌘</kbd><kbd>1</kbd> Today, <kbd>⌘</kbd><kbd>2</kbd> Tasks,
   <kbd>⌘</kbd><kbd>3</kbd> Habits.
 - **Optional encryption.** Encrypt the whole folder, names included, with a passcode asked at every

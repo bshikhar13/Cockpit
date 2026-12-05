@@ -792,3 +792,58 @@ button.link:hover { text-decoration: underline; background: none; }
 .tab:hover .tab-close, .tab.active .tab-close { visibility: visible; }
 .tab-close:hover { background: var(--bg-hover); color: var(--text); }
 .focus-mode .tab-bar { display: none !important; }
+
+/* ---------- task board ---------- */
+.board {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 2px 16px;
+  margin-top: 4px;
+}
+.board-col {
+  flex: none;
+  width: 268px;
+  background: #eef1f0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 10px 8px;
+  transition: background 0.1s, border-color 0.1s;
+}
+.board-col.status-to-pick-up { background: #f1f2f0; }
+.board-col.drop-target { background: #e3eef3; border-color: var(--accent); }
+.board-col-head { display: flex; align-items: baseline; gap: 7px; padding: 0 2px 9px; cursor: pointer; }
+.board-col.col-inbox .board-col-head { cursor: default; }
+.board-col-name { font-weight: 650; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-col-head:hover .board-col-name { text-decoration: underline; }
+.board-col.col-inbox .board-col-head:hover .board-col-name { text-decoration: none; }
+.board-col-count { font-family: var(--mono); font-size: 11px; color: var(--text-soft); background: var(--bg-raised); border: 1px solid var(--border); border-radius: 9px; padding: 0 6px; }
+.board-col-kind { margin-left: auto; font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-faint); white-space: nowrap; }
+.board-cards { display: flex; flex-direction: column; gap: 7px; min-height: 36px; }
+.board-card {
+  background: var(--bg-raised);
+  border: 1px solid #d8dedd;
+  border-radius: 6px;
+  padding: 9px 10px 8px;
+  box-shadow: 0 1px 2px rgba(20, 40, 45, 0.06);
+  cursor: grab;
+}
+.board-card:hover { border-color: #b9c4c3; }
+.board-card:active { cursor: grabbing; }
+.board-card.done { opacity: 0.6; cursor: pointer; }
+.board-card.done .board-card-title { text-decoration: line-through; color: var(--text-faint); }
+.board-card-top { display: flex; gap: 8px; align-items: flex-start; }
+.board-card-top input { margin: 3px 0 0; flex: none; accent-color: var(--accent); }
+.board-card-title { font-size: 14px; line-height: 1.35; word-break: break-word; }
+.board-card .task-desc, .board-card .task-meta { margin-left: 21px; }
+.board-card .task-meta { margin-top: 5px; }
+.board-empty { font-size: 12px; color: var(--text-faint); text-align: center; padding: 10px 0; border: 1px dashed var(--border); border-radius: 6px; }
+.board-col .task-add-open { margin-top: 6px; }
+.board-col .task-add-form.compact input { font-size: 13px; }
+.board-error { margin: 0 0 8px; }
+
+/* tasks in search */
+.palette-section { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-faint); padding: 8px 10px 3px; }
+.palette-check { color: var(--text-soft); margin-right: 8px; }
+.palette-task.done .palette-task-title { text-decoration: line-through; color: var(--text-faint); }

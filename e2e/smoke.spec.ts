@@ -461,3 +461,52 @@ test('notes open in tabs that follow renames and come back next launch; tasks ta
   await expect(page.locator('.tab.active .tab-title')).toHaveText('Tasks')
   await app.close()
 })
+
+test('task board: a column per project and area, drag a card to move the task; Cmd+K finds tasks', async () => {
+  const vault = mkdtempSync(join(tmpdir(), 'cockpit-e2e-vault-'))
+  const userData = mkdtempSync(join(tmpdir(), 'cockpit-e2e-data-'))
+  for (const [dir, home, status] of [['Projects/Newsletter', 'Newsletter', 'active'], ['Projects/Kitchen', 'Kitchen', 'to-pick-up'], ['Areas/Health', 'Health', '']]) {
+    mkdirSync(join(vault, dir), { recursive: true })
+    writeFileSync(join(vault, dir, `${home}.md`), status ? `---\nstatus: ${status}\n---\n` : '')
+  }
+  mkdirSync(join(vault, 'Inbox'), { recursive: true })
+  writeFileSync(join(vault, 'Projects/Newsletter/Tasks.md'), `- [ ] Draft issue one 📅 ${today} ⏫ 🆔 news01\n  Keep it short.\n`)
+  writeFileSync(join(vault, 'Inbox/Tasks.md'), '- [ ] Book a physio appointment 🆔 phys01\n')
+  const { app, page } = await launch(vault, userData)
+  await expect(page.getByTestId('today-heading')).toBeVisible()
+  await page.keyboard.press('Meta+2')
+  await page.getByTestId('tab-board').click()
+
+  const columns = page.locator('.board-col-name')
+  await expect(columns).toHaveText(['Inbox', 'Newsletter', 'Kitchen', 'Health'])
+  const col = (rel: string) => page.getByTestId(`board-col-${rel}`)
+  await expect(col('Projects/Newsletter').getByTestId('board-card')).toContainText(['Draft issue one'])
+  await expect(col('Projects/Newsletter').locator('.task-desc')).toHaveText('Keep it short.')
+
+  // drag the Inbox task onto Health: it moves there, in the files too
+  await col('Inbox').getByTestId('board-card').filter({ hasText: 'physio' }).dragTo(col('Areas/Health').locator('.board-cards'))
+  await expect(col('Areas/Health').getByTestId('board-card')).toHaveText([/Book a physio appointment/])
+  await expect(col('Inbox').getByTestId('board-card')).toHaveCount(0)
+  await expect.poll(() => read(vault, 'Areas/Health/Tasks.md')).toBe('- [ ] Book a physio appointment 🆔 phys01\n')
+  expect(read(vault, 'Inbox/Tasks.md')).not.toContain('physio')
+
+  // the board stays chosen next time the Tasks screen opens
+  await page.keyboard.press('Meta+1')
+  await page.keyboard.press('Meta+2')
+  await expect(page.getByTestId('board')).toBeVisible()
+
+  // Cmd+K finds tasks by title and by description, and opens the one chosen
+  await page.keyboard.press('Meta+k')
+  await page.getByTestId('palette').locator('input').fill('physio')
+  await expect(page.getByTestId('palette-task')).toHaveCount(1)
+  await expect(page.getByTestId('palette-task')).toContainText('Health')
+  await page.getByTestId('palette').locator('input').fill('short')
+  await expect(page.getByTestId('palette-task')).toContainText('Draft issue one')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('task-editor')).toBeVisible()
+  await expect(page.getByTestId('task-editor').locator('input').first()).toHaveValue('Draft issue one')
+  await page.getByTestId('task-editor').locator('input').first().fill('Draft issue one, final')
+  await page.getByTestId('task-editor').locator('button[type=submit]').click()
+  await expect.poll(() => read(vault, 'Projects/Newsletter/Tasks.md')).toContain('Draft issue one, final')
+  await app.close()
+})

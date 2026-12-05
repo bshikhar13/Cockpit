@@ -1,35 +1,54 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { TaskItem, TaskView } from '../../../core/types'
 import { api } from '../api'
 import { useContainers } from '../components/containers'
 import { TaskAdd } from '../components/TaskAdd'
+import { TaskBoard } from '../components/TaskBoard'
 import { TaskEditor } from '../components/TaskEditor'
 import { TaskRow } from '../components/TaskRow'
 import { useNav } from '../nav'
 import { useVault } from '../useVault'
 
-type Tab = 'today' | 'upcoming' | 'inbox' | 'grouped'
+type Tab = 'today' | 'upcoming' | 'inbox' | 'grouped' | 'board'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'upcoming', label: 'Upcoming' },
   { id: 'inbox', label: 'Inbox' },
-  { id: 'grouped', label: 'By project or area' }
+  { id: 'grouped', label: 'By project or area' },
+  { id: 'board', label: 'Board' }
 ]
 const EMPTY: Record<Tab, string> = {
   today: 'Nothing due today.',
   upcoming: 'Nothing due in the next seven days.',
   inbox: 'Inbox is empty.',
-  grouped: ''
+  grouped: '',
+  board: ''
 }
 const keyOf = (t: TaskItem): string => `${t.file}:${t.id ?? t.line}`
 
 export function TasksScreen({ initialTab }: { initialTab?: Tab }): JSX.Element {
   const nav = useNav()
   const containers = useContainers()
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'today')
+  // the last view chosen is remembered on this Mac
+  const [tab, setTab] = useState<Tab>(() => {
+    if (initialTab) return initialTab
+    try {
+      const saved = localStorage.getItem('tasks-tab') as Tab | null
+      return saved && TABS.some((t) => t.id === saved) ? saved : 'today'
+    } catch {
+      return 'today'
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem('tasks-tab', tab)
+    } catch {
+      // a convenience only
+    }
+  }, [tab])
   const [showDone, setShowDone] = useState(false)
   const [editing, setEditing] = useState<TaskItem | null>(null)
-  const view: TaskView = tab === 'grouped' ? { view: 'all' } : { view: tab }
+  const view: TaskView = tab === 'grouped' || tab === 'board' ? { view: 'all' } : { view: tab }
   const tasks = useVault(() => api.tasks.list(view, showDone), [tab, showDone])
   const items = tasks.data ?? []
   const row = (t: TaskItem, showContainer: boolean): JSX.Element => (
@@ -56,7 +75,7 @@ export function TasksScreen({ initialTab }: { initialTab?: Tab }): JSX.Element {
               </label>
             </div>
 
-            {tab !== 'grouped' && (
+            {tab !== 'grouped' && tab !== 'board' && (
               <>
                 {items.length > 0 && <div className="task-panel">{items.map((t) => row(t, tab !== 'inbox'))}</div>}
                 {tasks.data && items.length === 0 && <div className="empty task-empty">{EMPTY[tab]}</div>}
@@ -106,6 +125,7 @@ export function TasksScreen({ initialTab }: { initialTab?: Tab }): JSX.Element {
                 )
               })()}
           </div>
+          {tab === 'board' && <TaskBoard tasks={items} containers={containers} onOpen={setEditing} />}
         </div>
       </div>
       {editing && <TaskEditor task={editing} onClose={() => setEditing(null)} />}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { NoteRef, SearchHit } from '../../../core/types'
+import type { NoteRef, SearchHit, TaskItem } from '../../../core/types'
+import { dueLabel } from '../components/TaskRow'
+import { searchTasks } from './taskSearch'
 import { api } from '../api'
 import { useNav } from '../nav'
 
@@ -39,10 +41,22 @@ export function noteOpened(rel: string): void {
 
 const where = (rel: string): string => rel.split('/').slice(0, -1).join(' / ')
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element | null {
+type Item = { kind: 'note'; note: PaletteResult } | { kind: 'task'; task: TaskItem }
+
+export function CommandPalette({
+  open,
+  onClose,
+  onOpenTask
+}: {
+  open: boolean
+  onClose: () => void
+  /** a task was chosen: open it for editing */
+  onOpenTask: (task: TaskItem) => void
+}): JSX.Element | null {
   const nav = useNav()
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState<NoteRef[]>([])
+  const [tasks, setTasks] = useState<TaskItem[]>([])
   const [results, setResults] = useState<PaletteResult[]>([])
   const [selected, setSelected] = useState(0)
   const latest = useRef(0)
@@ -52,6 +66,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     setQuery('')
     setSelected(0)
     void api.notes.all().then(setNotes, () => undefined)
+    void api.tasks.list({ view: 'all' }, true).then(setTasks, () => undefined)
   }, [open])
 
   useEffect(() => {
@@ -69,49 +84,80 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     )
   }, [query, notes, open])
 
-  useEffect(() => setSelected(0), [results])
+  // notes first, then matching tasks, as one list for the arrow keys
+  const taskHits = searchTasks(query, tasks)
+  const items: Item[] = [
+    ...results.map((note) => ({ kind: 'note' as const, note })),
+    ...taskHits.map((task) => ({ kind: 'task' as const, task }))
+  ]
+  const firstTask = results.length
+
+  useEffect(() => setSelected(0), [results, query])
   if (!open) return null
 
-  const choose = (r: PaletteResult | undefined): void => {
-    if (!r) return
-    nav.openNote(r.rel)
+  const choose = (item: Item | undefined): void => {
+    if (!item) return
     onClose()
+    if (item.kind === 'note') nav.openNote(item.note.rel)
+    else onOpenTask(item.task)
   }
   const onKey = (e: React.KeyboardEvent): void => {
     if (e.key === 'Escape') onClose()
     else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSelected((s) => Math.min(s + 1, results.length - 1))
+      setSelected((s) => Math.min(s + 1, items.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setSelected((s) => Math.max(s - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      choose(results[selected])
+      choose(items[selected])
     }
   }
 
   return (
     <div className="overlay" onMouseDown={onClose}>
       <div className="palette" onMouseDown={(e) => e.stopPropagation()} data-testid="palette">
-        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder="Search notes…" />
+        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKey} placeholder="Search notes and tasks…" />
         <div className="palette-results">
-          {results.map((r, i) => (
-            <div
-              key={r.rel}
-              className={`palette-item ${i === selected ? 'selected' : ''}`}
-              onMouseEnter={() => setSelected(i)}
-              onClick={() => choose(r)}
-            >
-              <div>
-                {r.name}
-                <span className="path">{where(r.rel)}</span>
-              </div>
-              {r.snippet && <div className="snippet">{r.snippet}</div>}
+          {items.map((item, i) => (
+            <div key={item.kind === 'note' ? `n:${item.note.rel}` : `t:${item.task.file}:${item.task.id ?? item.task.line}`}>
+              {i === 0 && results.length > 0 && taskHits.length > 0 && <div className="palette-section">Notes</div>}
+              {i === firstTask && taskHits.length > 0 && <div className="palette-section">Tasks</div>}
+              {item.kind === 'note' ? (
+                <div
+                  className={`palette-item ${i === selected ? 'selected' : ''}`}
+                  onMouseEnter={() => setSelected(i)}
+                  onClick={() => choose(item)}
+                >
+                  <div>
+                    {item.note.name}
+                    <span className="path">{where(item.note.rel)}</span>
+                  </div>
+                  {item.note.snippet && <div className="snippet">{item.note.snippet}</div>}
+                </div>
+              ) : (
+                <div
+                  className={`palette-item palette-task ${item.task.done ? 'done' : ''} ${i === selected ? 'selected' : ''}`}
+                  onMouseEnter={() => setSelected(i)}
+                  onClick={() => choose(item)}
+                  data-testid="palette-task"
+                >
+                  <div>
+                    <span className="palette-check">{item.task.done ? '☑' : '☐'}</span>
+                    <span className="palette-task-title">{item.task.title}</span>
+                    <span className="path">
+                      {item.task.containerName}
+                      {item.task.due ? ` · ${dueLabel(item.task.due, nav.today)}` : ''}
+                    </span>
+                  </div>
+                  {item.task.description && <div className="snippet">{item.task.description.split('\n')[0]}</div>}
+                </div>
+              )}
             </div>
           ))}
-          {results.length === 0 && (
-            <div className="palette-empty">{query.trim() ? 'No notes match.' : 'Type to search titles and text.'}</div>
+          {items.length === 0 && (
+            <div className="palette-empty">{query.trim() ? 'No notes or tasks match.' : 'Type to search notes and tasks.'}</div>
           )}
         </div>
       </div>

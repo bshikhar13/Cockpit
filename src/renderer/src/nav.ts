@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export type Route =
   | { screen: 'today'; date?: string }
-  | { screen: 'tasks'; tab?: 'today' | 'upcoming' | 'inbox' | 'grouped' }
+  | { screen: 'tasks'; tab?: 'today' | 'upcoming' | 'inbox' | 'grouped' | 'board' }
   | { screen: 'habits' }
   | { screen: 'note'; rel: string }
 
