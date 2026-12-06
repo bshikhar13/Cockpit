@@ -1,10 +1,12 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { addDays } from '../../../core/day'
 import { setHabitTick } from '../../../core/diary'
 import { api } from '../api'
 import { DayTape } from '../components/DayTape'
 import { HabitTicks } from '../components/HabitTicks'
 import { TaskAdd } from '../components/TaskAdd'
+import { TaskEditor } from '../components/TaskEditor'
+import type { TaskItem } from '../../../core/types'
 import { longDate, TaskRow } from '../components/TaskRow'
 import { Editor, type EditorHandle } from '../editor/Editor'
 import { useNav } from '../nav'
@@ -14,6 +16,7 @@ export function Today(props: { date?: string }): JSX.Element | null {
   const nav = useNav()
   const today = nav.today
   const editor = useRef<EditorHandle>(null)
+  const [editingTask, setEditingTask] = useState<TaskItem | null>(null)
   // with no explicit date the screen follows the real today, including across the day rollover
   const date = props.date ?? today
   const diary = useVault(() => (date ? api.diary.open(date) : Promise.resolve(null)), [date])
@@ -69,12 +72,15 @@ export function Today(props: { date?: string }): JSX.Element | null {
           </div>
           <h4 data-testid="rail-tasks-heading">{date === today ? "Today's tasks" : `Tasks · ${dayName}`}</h4>
           {tasks.data?.length === 0 && <div className="empty">{date === today ? 'Nothing due today.' : 'Nothing due on this day.'}</div>}
-          {tasks.data?.map((t) => <TaskRow key={`${t.file}:${t.id ?? t.line}`} task={t} today={today} showContainer />)}
+          {tasks.data?.map((t) => (
+            <TaskRow key={`${t.file}:${t.id ?? t.line}`} task={t} today={today} showContainer onOpen={() => setEditingTask(t)} />
+          ))}
           <TaskAdd key={date} defaultDue={date} pickContainer />
           <h4>Habits{date !== today ? ` · ${dayName}` : ''}</h4>
           <HabitTicks date={date} onTick={tick} />
         </aside>
       </div>
+      {editingTask && <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />}
     </>
   )
 }
