@@ -578,3 +578,55 @@ test('high-priority tasks have a reddish background in lists and on the board, u
   await expect.poll(() => reddish(row('Urgent thing'))).toBe(false)
   await app.close()
 })
+
+test('board: Cmd+click several cards, press Enter, and schedule them all for today or tomorrow', async () => {
+  const { addDays } = await import('../src/core/day')
+  const tomorrow = addDays(today, 1)
+  const vault = mkdtempSync(join(tmpdir(), 'cockpit-e2e-vault-'))
+  const userData = mkdtempSync(join(tmpdir(), 'cockpit-e2e-data-'))
+  mkdirSync(join(vault, 'Areas/Work'), { recursive: true })
+  mkdirSync(join(vault, 'Inbox'), { recursive: true })
+  writeFileSync(join(vault, 'Areas/Work/Work.md'), '')
+  writeFileSync(join(vault, 'Areas/Work/Tasks.md'), '- [ ] Write report 🆔 rep001\n- [ ] Written by hand\n')
+  writeFileSync(join(vault, 'Inbox/Tasks.md'), '- [ ] Pay rent 📅 2027-01-15 🆔 ren001\n- [ ] Leave alone 🆔 lea001\n')
+  const { app, page } = await launch(vault, userData)
+  await expect(page.getByTestId('today-heading')).toBeVisible()
+  await page.keyboard.press('Meta+2')
+  await page.getByTestId('tab-board').click()
+  const card = (title: string) => page.getByTestId('board-card').filter({ hasText: title })
+
+  // Cmd+click selects across columns; Cmd+click again deselects
+  await card('Write report').click({ modifiers: ['Meta'] })
+  await card('Written by hand').click({ modifiers: ['Meta'] })
+  await card('Pay rent').click({ modifiers: ['Meta'] })
+  await card('Leave alone').click({ modifiers: ['Meta'] })
+  await card('Leave alone').click({ modifiers: ['Meta'] })
+  await expect(page.locator('.board-card.selected')).toHaveCount(3)
+  await expect(page.getByTestId('board-selection')).toContainText('3 selected')
+
+  // Enter asks where to put them; the arrow key picks Tomorrow and Enter confirms
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('schedule-dialog')).toContainText('Schedule 3 tasks')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('schedule-dialog')).toHaveCount(0)
+  await expect(page.locator('.board-card.selected')).toHaveCount(0)
+  await expect.poll(() => read(vault, 'Areas/Work/Tasks.md')).toMatch(
+    new RegExp(`^- \\[ \\] Write report 📅 ${tomorrow} 🆔 rep001\\n- \\[ \\] Written by hand 📅 ${tomorrow} 🆔 [a-z0-9]{6}\\n$`)
+  )
+  expect(read(vault, 'Inbox/Tasks.md')).toBe(`- [ ] Pay rent 📅 ${tomorrow} 🆔 ren001\n- [ ] Leave alone 🆔 lea001\n`)
+
+  // one card, Today chosen with the mouse
+  await card('Leave alone').click({ modifiers: ['Meta'] })
+  await page.keyboard.press('Enter')
+  await page.getByTestId('schedule-today').click()
+  await expect.poll(() => read(vault, 'Inbox/Tasks.md')).toContain(`- [ ] Leave alone 📅 ${today} 🆔 lea001`)
+
+  // Esc clears a selection; a plain click still opens the task instead of selecting it
+  await card('Pay rent').click({ modifiers: ['Meta'] })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.board-card.selected')).toHaveCount(0)
+  await card('Pay rent').click()
+  await expect(page.getByTestId('task-editor')).toBeVisible()
+  await app.close()
+})

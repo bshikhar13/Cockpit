@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { addDays } from '../../../core/day'
 import type { TaskItem, TaskRef } from '../../../core/types'
 import { api, errorMessage } from '../api'
 import { useNav } from '../nav'
 import { buildBoard } from './board'
 import type { Container } from './containers'
 import { TaskAdd } from './TaskAdd'
-import { dueLabel, handleOf } from './TaskRow'
+import { dueLabel, handleOf, longDate } from './TaskRow'
 
 const DRAG = 'application/x-cockpit-task'
 const PRIORITY_MARK = { high: '!!!', medium: '!!', low: '!' } as const
@@ -20,6 +21,54 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
   const [error, setError] = useState('')
   const columns = buildBoard(props.containers, props.tasks)
   const keyOf = (t: TaskItem): string => `${t.file}:${t.id ?? t.line}`
+
+  // Cmd+click selects cards; Enter then offers to schedule them all for today or tomorrow
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [scheduling, setScheduling] = useState(false)
+  const [notice, setNotice] = useState('')
+  const picked = props.tasks.filter((t) => !t.done && selected.has(keyOf(t)))
+  const toggle = (t: TaskItem): void =>
+    setSelected((old) => {
+      const next = new Set(old)
+      if (next.has(keyOf(t))) next.delete(keyOf(t))
+      else next.add(keyOf(t))
+      return next
+    })
+  // a selected task that is finished, moved away, or deleted drops out of the selection
+  useEffect(() => {
+    const live = new Set(props.tasks.filter((t) => !t.done).map(keyOf))
+    setSelected((old) => (Array.from(old).every((k) => live.has(k)) ? old : new Set(Array.from(old).filter((k) => live.has(k)))))
+  }, [props.tasks])
+  useEffect(() => {
+    if (!picked.length || scheduling) return
+    const onKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement
+      if (target.closest('input, textarea, select, [contenteditable="true"], .overlay')) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        setScheduling(true)
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        setSelected(new Set())
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picked.length, scheduling])
+
+  const schedule = async (due: string, label: string): Promise<void> => {
+    const tasks = picked
+    setScheduling(false)
+    try {
+      for (const t of tasks) await api.tasks.update(handleOf(t), { due })
+      setSelected(new Set())
+      setError('')
+      setNotice(`${tasks.length} task${tasks.length === 1 ? '' : 's'} scheduled for ${label.toLowerCase()}.`)
+      setTimeout(() => setNotice(''), 3000)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
 
   const move = (task: TaskItem, to: string, before: TaskRef | null): void => {
     api.tasks.move(handleOf(task), to, before).then(
@@ -65,6 +114,25 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
   return (
     <>
       {error && <p className="error board-error">{error}</p>}
+      <div className="board-hint" data-testid="board-selection">
+        {picked.length > 0 ? (
+          <>
+            <b>{picked.length} selected</b> · Enter to schedule · Esc to clear
+          </>
+        ) : notice ? (
+          <span className="board-notice">{notice}</span>
+        ) : (
+          <>Cmd+click cards to select several, then press Enter to schedule them.</>
+        )}
+      </div>
+      {scheduling && picked.length > 0 && (
+        <ScheduleDialog
+          count={picked.length}
+          today={nav.today}
+          onPick={(due, label) => void schedule(due, label)}
+          onClose={() => setScheduling(false)}
+        />
+      )}
       <div className="board" data-testid="board">
         {columns.map((col) => {
           const open = col.tasks.filter((t) => !t.done)
@@ -102,7 +170,7 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
                 return (
                   <article
                     key={keyOf(t)}
-                    className={`board-card ${t.done ? 'done' : 'open'} ${t.priority === 'high' && !t.done ? 'prio-high' : ''} ${openIndex >= 0 && openIndex === marker ? 'drop-before' : ''} ${
+                    className={`board-card ${t.done ? 'done' : 'open'} ${t.priority === 'high' && !t.done ? 'prio-high' : ''} ${openIndex >= 0 && openIndex === marker ? 'drop-before' : ''} ${selected.has(keyOf(t)) && !t.done ? 'selected' : ''} ${
                       dragging.current === keyOf(t) ? 'dragging' : ''
                     }`}
                     draggable={!t.done}
@@ -116,12 +184,16 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
                       dragging.current = null
                       setOver(null)
                     }}
-                    onClick={() => props.onOpen(t)}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey) {
+                        if (!t.done) toggle(t)
+                      } else props.onOpen(t)
+                    }}
                     onKeyDown={(e) => {
                       if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !t.done) {
                         e.preventDefault()
                         nudge(t, open, e.key === 'ArrowUp' ? -1 : 1)
-                      } else if (e.key === 'Enter') props.onOpen(t)
+                      } else if (e.key === 'Enter' && picked.length === 0) props.onOpen(t)
                     }}
                     title="Drag to move, or Option+↑/↓"
                     data-testid="board-card"
@@ -156,5 +228,58 @@ export function TaskBoard(props: { tasks: TaskItem[]; containers: Container[]; o
         })}
       </div>
     </>
+  )
+}
+
+/** Asks where the selected tasks should go. Arrow keys or Tab to choose, Enter to confirm. */
+function ScheduleDialog(props: {
+  count: number
+  today: string
+  onPick(due: string, label: string): void
+  onClose(): void
+}): JSX.Element {
+  const options = [
+    { label: 'Today', due: props.today },
+    { label: 'Tomorrow', due: addDays(props.today, 1) }
+  ]
+  const [choice, setChoice] = useState(0)
+  return (
+    <div className="overlay" onMouseDown={props.onClose}>
+      <div
+        className="dialog schedule-dialog"
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') setChoice(0)
+          else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') setChoice(1)
+          else if (e.key === 'Escape') props.onClose()
+          else if (e.key === 'Enter') {
+            e.preventDefault()
+            props.onPick(options[choice].due, options[choice].label)
+          } else return
+          e.stopPropagation()
+        }}
+        data-testid="schedule-dialog"
+      >
+        <h3>
+          Schedule {props.count} task{props.count === 1 ? '' : 's'}
+        </h3>
+        <div className="schedule-options">
+          {options.map((o, i) => (
+            <button
+              key={o.label}
+              autoFocus={i === 0}
+              className={`schedule-option ${i === choice ? 'chosen' : ''}`}
+              onFocus={() => setChoice(i)}
+              onMouseEnter={() => setChoice(i)}
+              onClick={() => props.onPick(o.due, o.label)}
+              data-testid={`schedule-${o.label.toLowerCase()}`}
+            >
+              <span className="schedule-label">{o.label}</span>
+              <span className="schedule-date">{longDate(o.due)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
